@@ -757,13 +757,6 @@ CREATE POLICY "open" ON app_store FOR ALL USING (true) WITH CHECK (true);</div>
           <input id="m-zip" type="text" placeholder="07601" maxlength="10" />
         </div>
       </div>
-      <div class="form-row" style="margin-top:4px;">
-        <div>
-          <label>Member PIN <span style="color:rgba(255,255,255,0.35);font-size:0.75rem;">(optional — for login)</span></label>
-          <input id="m-pin" type="password" placeholder="Leave blank for no PIN" />
-        </div>
-        <div></div>
-      </div>
       <button class="btn btn-primary" onclick="addMember()">Add Member</button>
     </div>
 
@@ -775,7 +768,7 @@ CREATE POLICY "open" ON app_store FOR ALL USING (true) WITH CHECK (true);</div>
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Member</th><th>Role</th><th>Boat</th><th>Email</th><th>Phone</th><th>Joined</th><th>Open Tasks</th><th>Hours</th><th>Actions</th></tr>
+            <tr><th>Member</th><th>Role</th><th>Boat</th><th>Email</th><th>Phone</th><th>Joined</th><th>Open Tasks</th><th>Hours</th><th class="admin-only">PIN</th><th>Actions</th></tr>
           </thead>
           <tbody id="member-table"></tbody>
         </table>
@@ -1364,13 +1357,6 @@ CREATE POLICY "open" ON app_store FOR ALL USING (true) WITH CHECK (true);</div>
     <div class="form-row single">
       <div><label>Street Address</label><input id="em-address" type="text" /></div>
     </div>
-    <div class="form-row">
-      <div>
-        <label>Member PIN <span style="color:rgba(255,255,255,0.35);font-size:0.75rem;">(leave blank to keep current)</span></label>
-        <input id="em-pin" type="password" placeholder="Set or change PIN" />
-      </div>
-      <div></div>
-    </div>
     <div class="form-row three">
       <div><label>City</label><input id="em-city" type="text" /></div>
       <div><label>State</label><input id="em-state" type="text" maxlength="2" style="text-transform:uppercase" /></div>
@@ -1456,6 +1442,13 @@ if (!categories.length) categories = [
 ];
 if (!feeTypes.length) feeTypes = ['Annual Dues','Slip Fee','Guest Fees','Race Entry','Other'];
 
+// Backfill PINs for any existing members who don't have one
+(function backfillPins() {
+  let changed = false;
+  members.forEach(m => { if (!m.pin) { m.pin = String(Math.floor(1000 + Math.random() * 9000)); changed = true; } });
+  if (changed) STORE.save('hyc_members', members);
+})();
+
 function save() {
   STORE.save('hyc_members',    members);
   STORE.save('hyc_tasks',      tasks);
@@ -1517,12 +1510,12 @@ function addMember() {
     city:     document.getElementById('m-city').value.trim(),
     state:    document.getElementById('m-state').value.trim().toUpperCase(),
     zip:      document.getElementById('m-zip').value.trim(),
-    pin:      document.getElementById('m-pin').value,
+    pin:      generatePin(),
   };
   members.push(m);
   pushActivity('👤', `Added member: ${first} ${last}`);
   save();
-  ['m-first','m-email','m-phone','m-boat','m-boatsize','m-joined','m-address','m-city','m-state','m-zip','m-pin']
+  ['m-first','m-email','m-phone','m-boat','m-boatsize','m-joined','m-address','m-city','m-state','m-zip']
     .forEach(id => document.getElementById(id).value = '');
   msSet('ms-m-role', []);
   refreshAll();
@@ -1566,9 +1559,6 @@ function saveEditMember() {
   m.city     = document.getElementById('em-city').value.trim();
   m.state    = document.getElementById('em-state').value.trim().toUpperCase();
   m.zip      = document.getElementById('em-zip').value.trim();
-  const newPin = document.getElementById('em-pin').value;
-  if (newPin) m.pin = newPin;
-  document.getElementById('em-pin').value = '';
   pushActivity('✏️', `Updated member: ${first} ${last}`);
   save(); closeEditMember(); refreshAll();
 }
@@ -1590,6 +1580,52 @@ function deleteMember(id) {
   members = members.filter(x => x.id !== id);
   pushActivity('🗑️', `Removed member: ${m.first} ${m.last}`);
   save(); refreshAll();
+}
+
+function generatePin() {
+  return String(Math.floor(1000 + Math.random() * 9000));
+}
+
+function togglePinReveal(memberId) {
+  const el = document.getElementById(`pin-display-${memberId}`);
+  if (!el) return;
+  const m = members.find(x => x.id === memberId);
+  if (!m) return;
+  if (el.dataset.revealed === '1') {
+    el.textContent = '••••';
+    el.dataset.revealed = '0';
+  } else {
+    el.textContent = m.pin || '—';
+    el.dataset.revealed = '1';
+    // Auto-hide after 8 seconds
+    setTimeout(() => { if (el.dataset.revealed === '1') { el.textContent = '••••'; el.dataset.revealed = '0'; } }, 8000);
+  }
+}
+
+function toggleMyPin() {
+  const el = document.getElementById('my-pin-display');
+  if (!el) return;
+  const m = members.find(x => x.id === session?.memberId);
+  if (!m) return;
+  if (el.dataset.revealed === '1') {
+    el.textContent = '••••';
+    el.dataset.revealed = '0';
+  } else {
+    el.textContent = m.pin || '—';
+    el.dataset.revealed = '1';
+    setTimeout(() => { if (el.dataset.revealed === '1') { el.textContent = '••••'; el.dataset.revealed = '0'; } }, 8000);
+  }
+}
+
+function regenPin(memberId) {
+  const m = members.find(x => x.id === memberId);
+  if (!m) return;
+  if (!confirm(`Generate a new PIN for ${m.first} ${m.last}? Their current PIN will stop working.`)) return;
+  m.pin = generatePin();
+  save();
+  // Show the new PIN immediately
+  const el = document.getElementById(`pin-display-${memberId}`);
+  if (el) { el.textContent = m.pin; el.dataset.revealed = '1'; setTimeout(() => { el.textContent = '••••'; el.dataset.revealed = '0'; }, 8000); }
 }
 
 function renderMembers() {
@@ -1623,6 +1659,11 @@ function renderMembers() {
       <td style="white-space:nowrap">${fmtDate(m.joined)}</td>
       <td><span style="color:${open>0?'#ffd166':'rgba(255,255,255,0.5)'}">${open}</span></td>
       <td>${hours.toFixed(1)}</td>
+      <td class="admin-only" style="white-space:nowrap;">
+        <span id="pin-display-${m.id}" style="font-family:monospace;letter-spacing:2px;color:var(--gold-light);">••••</span>
+        <button class="btn btn-ghost btn-sm" onclick="togglePinReveal('${m.id}')" title="Show/hide PIN" style="padding:2px 6px;">👁</button>
+        <button class="btn btn-ghost btn-sm" onclick="regenPin('${m.id}')" title="Generate new PIN" style="padding:2px 6px;">🔄</button>
+      </td>
       <td style="white-space:nowrap" class="admin-only">
         <button class="btn btn-ghost btn-sm" onclick="openEditMember('${m.id}')">Edit</button>
         <button class="btn btn-danger btn-sm" onclick="deleteMember('${m.id}')">Remove</button>
@@ -3495,6 +3536,14 @@ function renderFeeBalance() {
         <div style="font-size:1.6rem;font-weight:700;color:${cb<0?'#ff8a8a':cb>0?'#7fffaa':'rgba(255,255,255,0.4)'};">$${cb.toFixed(2)}</div>
         <div style="font-size:0.78rem;color:rgba(255,255,255,0.4);">💳 Chit Balance</div>`; })()}
       </div>
+      ${(()=>{ const mb = members.find(x=>x.id===mid); if(!mb||!mb.pin) return ''; return `
+      <div style="text-align:center;border-left:1px solid rgba(255,255,255,0.1);padding-left:24px;">
+        <div style="display:flex;align-items:center;gap:6px;justify-content:center;">
+          <span id="my-pin-display" style="font-size:1.4rem;font-weight:700;font-family:monospace;letter-spacing:4px;color:var(--gold-light);">••••</span>
+          <button onclick="toggleMyPin()" style="background:none;border:none;cursor:pointer;font-size:1rem;color:rgba(255,255,255,0.5);" title="Show/hide PIN">👁</button>
+        </div>
+        <div style="font-size:0.78rem;color:rgba(255,255,255,0.4);">My Login PIN</div>
+      </div>`; })()}
     </div>
     ${yearRows ? `<div style="margin-bottom:14px;">
       <div style="font-size:0.8rem;color:var(--gold-light);margin-bottom:6px;font-weight:600;">Paid by Year</div>
