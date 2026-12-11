@@ -1454,12 +1454,6 @@ if (!categories.length) categories = [
 ];
 if (!feeTypes.length) feeTypes = ['Annual Dues','Slip Fee','Guest Fees','Race Entry','Other'];
 
-// Backfill PINs for any existing members who don't have one
-(function backfillPins() {
-  let changed = false;
-  members.forEach(m => { if (!m.pin) { m.pin = String(Math.floor(1000 + Math.random() * 9000)); changed = true; } });
-  if (changed) STORE.save('hyc_members', members);
-})();
 
 function save() {
   STORE.save('hyc_members',    members);
@@ -4263,6 +4257,16 @@ applyLogo(); // apply immediately so logo shows before async Supabase load
     pushActivity('🚢', 'Hackensack Yacht Club Work Tracker initialized');
     save();
   }
+
+  // Backfill PINs for members that don't have one, then push to Supabase
+  (function() {
+    let changed = false;
+    members.forEach(m => { if (!m.pin) { m.pin = String(Math.floor(1000 + Math.random() * 9000)); changed = true; } });
+    if (changed) {
+      STORE.save('hyc_members', members);
+      if (_sbClient) _pushToSupabase('hyc_members', members);
+    }
+  })();
 
   // Show login overlay if no active session
   if (!session) {
