@@ -1362,6 +1362,18 @@ CREATE POLICY "open" ON app_store FOR ALL USING (true) WITH CHECK (true);</div>
       <div><label>State</label><input id="em-state" type="text" maxlength="2" style="text-transform:uppercase" /></div>
       <div><label>ZIP</label><input id="em-zip" type="text" maxlength="10" /></div>
     </div>
+    <hr style="border-color:rgba(255,255,255,0.1);margin:16px 0;" />
+    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+      <div>
+        <div style="font-size:0.78rem;color:rgba(255,255,255,0.45);margin-bottom:4px;">Login PIN</div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span id="em-pin-display" style="font-family:monospace;font-size:1.3rem;letter-spacing:4px;color:var(--gold-light);font-weight:700;">••••</span>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="toggleEditModalPin()" title="Show/hide PIN" style="padding:4px 8px;">👁</button>
+        </div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="regenPinFromModal()" style="margin-top:16px;">🔄 Generate New PIN</button>
+      <span id="em-pin-status" style="font-size:0.82rem;margin-top:16px;"></span>
+    </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeEditMember()">Cancel</button>
       <button class="btn btn-primary" onclick="saveEditMember()">Save</button>
@@ -1536,6 +1548,11 @@ function openEditMember(id) {
   document.getElementById('em-city').value     = m.city     || '';
   document.getElementById('em-state').value    = m.state    || '';
   document.getElementById('em-zip').value      = m.zip      || '';
+  // Reset PIN display
+  const pd = document.getElementById('em-pin-display');
+  if (pd) { pd.textContent = '••••'; pd.dataset.revealed = '0'; pd.dataset.memberId = id; }
+  const ps = document.getElementById('em-pin-status');
+  if (ps) ps.textContent = '';
   document.getElementById('edit-member-modal').classList.add('open');
 }
 
@@ -1600,6 +1617,36 @@ function togglePinReveal(memberId) {
     // Auto-hide after 8 seconds
     setTimeout(() => { if (el.dataset.revealed === '1') { el.textContent = '••••'; el.dataset.revealed = '0'; } }, 8000);
   }
+}
+
+function toggleEditModalPin() {
+  const el = document.getElementById('em-pin-display');
+  if (!el) return;
+  const id = el.dataset.memberId || document.getElementById('em-id').value;
+  const m  = members.find(x => x.id === id);
+  if (!m) return;
+  if (el.dataset.revealed === '1') {
+    el.textContent = '••••';
+    el.dataset.revealed = '0';
+  } else {
+    el.textContent = m.pin || '—';
+    el.dataset.revealed = '1';
+    setTimeout(() => { if (el.dataset.revealed === '1') { el.textContent = '••••'; el.dataset.revealed = '0'; } }, 8000);
+  }
+}
+
+function regenPinFromModal() {
+  const id = document.getElementById('em-id').value;
+  const m  = members.find(x => x.id === id);
+  if (!m) return;
+  m.pin = generatePin();
+  save();
+  // Show new PIN in modal
+  const el = document.getElementById('em-pin-display');
+  if (el) { el.textContent = m.pin; el.dataset.revealed = '1'; setTimeout(() => { if (el.dataset.revealed==='1') { el.textContent='••••'; el.dataset.revealed='0'; } }, 8000); }
+  const st = document.getElementById('em-pin-status');
+  if (st) { st.textContent = '✓ New PIN generated'; st.style.color = '#4ade80'; setTimeout(() => st.textContent = '', 4000); }
+  renderMembers();
 }
 
 function toggleMyPin() {
