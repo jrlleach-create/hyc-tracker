@@ -1643,6 +1643,41 @@ function regenPinFromModal() {
   renderMembers();
 }
 
+function toggleChangePinForm() {
+  const form = document.getElementById('change-pin-form');
+  if (!form) return;
+  const open = form.style.display === 'none';
+  form.style.display = open ? '' : 'none';
+  if (open) document.getElementById('new-pin-input')?.focus();
+}
+
+function saveMemberPin() {
+  const np = (document.getElementById('new-pin-input')?.value || '').trim();
+  const cp = (document.getElementById('confirm-pin-input')?.value || '').trim();
+  const st = document.getElementById('change-pin-status');
+  const show = (msg, color) => { if (st) { st.textContent = msg; st.style.color = color; } };
+
+  if (!/^\d{4}$/.test(np)) { show('PIN must be exactly 4 digits.', '#ff8a8a'); return; }
+  if (np !== cp)            { show('PINs do not match.', '#ff8a8a'); return; }
+
+  const m = members.find(x => x.id === session?.memberId);
+  if (!m) return;
+  m.pin = np;
+  save();
+
+  // Clear form and confirm
+  document.getElementById('new-pin-input').value     = '';
+  document.getElementById('confirm-pin-input').value = '';
+  document.getElementById('change-pin-form').style.display = 'none';
+
+  // Show new PIN briefly in display
+  const disp = document.getElementById('my-pin-display');
+  if (disp) { disp.textContent = np; disp.dataset.revealed = '1'; setTimeout(() => { disp.textContent = '••••'; disp.dataset.revealed = '0'; }, 5000); }
+
+  show('✓ PIN updated successfully.', '#4ade80');
+  setTimeout(() => { if (st) st.textContent = ''; }, 4000);
+}
+
 function toggleMyPin() {
   const el = document.getElementById('my-pin-display');
   if (!el) return;
@@ -3577,13 +3612,22 @@ function renderFeeBalance() {
         <div style="font-size:1.6rem;font-weight:700;color:${cb<0?'#ff8a8a':cb>0?'#7fffaa':'rgba(255,255,255,0.4)'};">$${cb.toFixed(2)}</div>
         <div style="font-size:0.78rem;color:rgba(255,255,255,0.4);">💳 Chit Balance</div>`; })()}
       </div>
-      ${(()=>{ const mb = members.find(x=>x.id===mid); if(!mb||!mb.pin) return ''; return `
-      <div style="text-align:center;border-left:1px solid rgba(255,255,255,0.1);padding-left:24px;">
+      ${(()=>{ const mb = members.find(x=>x.id===mid); if(!mb) return ''; return `
+      <div style="border-left:1px solid rgba(255,255,255,0.1);padding-left:24px;">
         <div style="display:flex;align-items:center;gap:6px;justify-content:center;">
           <span id="my-pin-display" style="font-size:1.4rem;font-weight:700;font-family:monospace;letter-spacing:4px;color:var(--gold-light);">••••</span>
           <button onclick="toggleMyPin()" style="background:none;border:none;cursor:pointer;font-size:1rem;color:rgba(255,255,255,0.5);" title="Show/hide PIN">👁</button>
         </div>
-        <div style="font-size:0.78rem;color:rgba(255,255,255,0.4);">My Login PIN</div>
+        <div style="font-size:0.78rem;color:rgba(255,255,255,0.4);text-align:center;margin-bottom:8px;">My Login PIN</div>
+        <button class="btn btn-ghost btn-sm" onclick="toggleChangePinForm()" style="width:100%;font-size:0.78rem;">🔑 Change PIN</button>
+        <div id="change-pin-form" style="display:none;margin-top:10px;">
+          <input id="new-pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="New 4-digit PIN"
+            style="width:100%;margin-bottom:6px;text-align:center;font-size:1rem;letter-spacing:4px;font-family:monospace;" />
+          <input id="confirm-pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="Confirm PIN"
+            style="width:100%;margin-bottom:8px;text-align:center;font-size:1rem;letter-spacing:4px;font-family:monospace;" />
+          <button class="btn btn-primary btn-sm" onclick="saveMemberPin()" style="width:100%;">Save PIN</button>
+          <div id="change-pin-status" style="font-size:0.8rem;margin-top:6px;text-align:center;"></div>
+        </div>
       </div>`; })()}
     </div>
     ${yearRows ? `<div style="margin-bottom:14px;">
